@@ -75,3 +75,6 @@ ignore-var-parameters = true
     "S101",  # Use of 'assert' detected
     "TC003",  # Move standard library import `...` into a type-checking block
 ]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
