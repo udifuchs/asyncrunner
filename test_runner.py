@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import array
+import multiprocessing
 import pathlib
 import sys
 from collections.abc import Sequence
@@ -12,6 +13,10 @@ from typing import TextIO
 import pytest
 
 import asyncrunner as a
+
+if sys.version_info < (3, 14):
+    # Avoid using fork to start a subprocess:
+    multiprocessing.set_start_method("spawn", force=True)
 
 
 class Foo:
