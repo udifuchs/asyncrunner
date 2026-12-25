@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "asyncrunner-executor"
-description = "Run asynchronous object in an asynchronized context."
+description = "Execute synchronous object methods in an asynchronous event loop."
 authors = [
     { name = "Udi Fuchs", email = "udifuchs@gmail.com" },
 ]
@@ -23,10 +23,10 @@ classifiers = [
 ]
 keywords = [ "asyncio", "concurrency" ]
 readme = "README.md"
-version = "0.1"
+version = "0.2"
 
 [project.urls]
-"Homepage" = "http://github.com/udifuchs/asyncrunner"
+"Homepage" = "https://github.com/udifuchs/asyncrunner"
 
 [tool.setuptools]
 py-modules = [ "asyncrunner" ]

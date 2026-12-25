@@ -131,6 +131,9 @@ If, for example, you forget to encode the string passed to `Serial.write`, your 
 
 History
 -------
+#### 0.2.0 (2026-12-25)
+* Include private methods in the executor.
+
 #### 0.1.0 (2026-09-15)
 
 * Initial release.
