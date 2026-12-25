@@ -103,6 +103,32 @@ pip3 install asyncrunner
 Using a sub-interpreter executor requires python 3.14 or newer.
 There are no external dependencies.
 
+Another example
+---------------
+[pyserial](https://github.com/pyserial/pyserial) is a synchronous interface to the serial port.
+Specifically, one should not try to read data from the serial port in an async function, because it could block the async loop.
+This example shows how `asyncrunner` enables using the `Serial` class inside an async function without blocking:
+```python
+import asyncio
+import asyncrunner as a
+import serial
+
+async def main() -> None:
+    serial_exe = a.create(a.Mode.THREAD, serial.Serial, "/dev/pts/38", 115200)
+    for i in range(5):
+        sent = await a.run(serial_exe.write, f"Hello {i}\n".encode())
+        print("sent: ", sent, "bytes")
+        line = await a.run(serial_exe.readline)
+        print("got:", line)
+        await asyncio.sleep(1)
+    await a.run(serial_exe.close)
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+Notice that this code is fully typed.
+If, for example, you forget to encode the string passed to `Serial.write`, your type checker should warn you that you are passing a string where a byte buffer is expected.
+
 History
 -------
 #### 0.1.0 (2026-09-15)
