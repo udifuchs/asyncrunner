@@ -76,12 +76,14 @@ class _ExecutorObject[T, **P]:
         self._cls = cls
         self._name = name
         for funcname in dir(cls):
-            if funcname.startswith("_"):
+            if hasattr(self, funcname):
+                # Do not override methods of the executor itself.
                 continue
             func = getattr(cls, funcname)
             if not callable(func):
                 continue
-            object.__setattr__(self, funcname, func.__get__(self, cls))
+            bound_method = types.MethodType(func, self)
+            object.__setattr__(self, funcname, bound_method)
         self._loop = asyncio.get_running_loop()
         self._fexecutor = fexecutor
 

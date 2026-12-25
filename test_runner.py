@@ -200,13 +200,13 @@ async def test_value_errors(mode: a.Mode) -> None:
     ):
         foo_exe.num = 7
 
-    # Python builtins and stdlib classes cannot be attached:
-    with pytest.raises(
-        TypeError,
-        match=r"descriptor 'append' for 'array.array' objects doesn't apply "
-        rf"to a '{exe_name}' object",
-    ):
-        await a.attach_object(foo_exe, "arr")
+    # Python builtins and stdlib classes can be attached:
+    await a.attach_object(foo_exe, "str")
+    assert await a.run(foo_exe.str.upper) == "HELLO"
+
+    await a.attach_object(foo_exe, "arr")
+    assert await a.run(foo_exe.arr.count, 22) == 1
+    assert await a.run(foo_exe.arr.__getitem__, 2) == 33
 
 
 @pytest.mark.asyncio
