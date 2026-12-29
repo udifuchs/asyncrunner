@@ -24,7 +24,7 @@ class _Worker:
     _val_dict: ClassVar[dict[str, tuple[object, str]]] = {}
 
     @staticmethod
-    def register_class[T](key: str, klass: functools.partial[T]) -> None:
+    def register_class(key: str, klass: Callable[..., object]) -> None:
         _Worker._obj_dict[key] = klass()
 
     @staticmethod
@@ -67,11 +67,14 @@ class _Worker:
         return getattr(parent, obj_name)
 
 
-class _ExecutorObject[T, **P]:
+class _ExecutorObject:
     """Executor for running async tasks in an isolated context."""
 
     def __init__(
-        self, cls: Callable[P, T], name: str, fexecutor: concurrent.futures.Executor
+        self,
+        cls: Callable[..., object],
+        name: str,
+        fexecutor: concurrent.futures.Executor,
     ) -> None:
         self._cls = cls
         self._name = name
@@ -93,9 +96,9 @@ class _ExecutorObject[T, **P]:
     async def _attach_value(self, attr_name: str) -> None:
         raise NotImplementedError
 
-    async def _run[TT, **PP](
-        self, func: Callable[PP, TT], *args: PP.args, **kwargs: PP.kwargs
-    ) -> TT:
+    async def _run(
+        self, method: types.MethodType, *args: object, **kwargs: object
+    ) -> object:
         raise NotImplementedError
 
     def __setattr__(self, key: str, value: object) -> None:
@@ -106,25 +109,28 @@ class _ExecutorObject[T, **P]:
         super().__setattr__(key, value)
 
 
-class _ExecutorValue[T, **P]:
+class _ExecutorValue:
     """Executor for running async tasks in an isolated context."""
 
     def __init__(
-        self, cls: Callable[P, T], name: str, fexecutor: concurrent.futures.Executor
+        self,
+        cls: Callable[..., object],
+        name: str,
+        fexecutor: concurrent.futures.Executor,
     ) -> None:
         self._cls = cls
         self._name = name
         self._loop = asyncio.get_running_loop()
         self._fexecutor = fexecutor
 
-    async def _set_value(self, value: T) -> None:
+    async def _set_value(self, value: object) -> None:
         raise NotImplementedError
 
-    async def _get_value(self) -> T:
+    async def _get_value(self) -> object:
         raise NotImplementedError
 
 
-class _ProcessExecutorObject[T, **P](_ExecutorObject[T, P]):
+class _ProcessExecutorObject(_ExecutorObject):
     """Subprocess executor for running async tasks in an isolated context."""
 
     async def _attach_object(self, attr_name: str) -> None:
@@ -147,10 +153,9 @@ class _ProcessExecutorObject[T, **P](_ExecutorObject[T, P]):
         )
         object.__setattr__(self, attr_name, sub_instance)
 
-    async def _run[TT, **PP](
-        self, func: Callable[PP, TT], *args: PP.args, **kwargs: PP.kwargs
-    ) -> TT:
-        method = cast(types.MethodType, func)
+    async def _run(
+        self, method: types.MethodType, *args: object, **kwargs: object
+    ) -> object:
         obj_name = self._name
         func_with_args = functools.partial(method.__func__, *args, **kwargs)
         return await self._loop.run_in_executor(
@@ -158,42 +163,41 @@ class _ProcessExecutorObject[T, **P](_ExecutorObject[T, P]):
         )
 
 
-class _ProcessExecutorValue[T, **P](_ExecutorValue[T, P]):
+class _ProcessExecutorValue(_ExecutorValue):
     """Subprocess executor for running async tasks in an isolated context."""
 
-    async def _set_value(self, value: T) -> None:
+    async def _set_value(self, value: object) -> None:
         obj_name = self._name
         await self._loop.run_in_executor(
             self._fexecutor, _Worker.set_value, obj_name, value
         )
 
-    async def _get_value(self) -> T:
+    async def _get_value(self) -> object:
         obj_name = self._name
-        ret_val = await self._loop.run_in_executor(
+        return await self._loop.run_in_executor(
             self._fexecutor, _Worker.get_value, obj_name
         )
-        return cast(T, ret_val)
 
 
-class _ThreadExecutorObject[T, **P](_ExecutorObject[T, P]):
+class _ThreadExecutorObject(_ExecutorObject):
     """Thread executor for running async tasks in an isolated context."""
 
     def __init__(
         self,
-        cls: Callable[P, T],
+        cls: Callable[..., object],
         name: str,
         fexecutor: concurrent.futures.Executor,
         parent: object | None,
-        *args: P.args,
-        **kwargs: P.kwargs,
+        *args: object,
+        **kwargs: object,
     ) -> None:
         super().__init__(cls, name, fexecutor)
         self._parent = parent
         self._args = args
         self._kwargs = kwargs
-        self._instance: T | None = None
+        self._instance: object | None = None
 
-    async def _get_instance(self) -> T:
+    async def _get_instance(self) -> object:
         if self._instance is None:
             func_with_args = functools.partial(self._cls, *self._args, **self._kwargs)
             self._instance = await self._loop.run_in_executor(
@@ -208,7 +212,7 @@ class _ThreadExecutorObject[T, **P](_ExecutorObject[T, P]):
         )
         klass = new_instance.__class__
         sub_instance = _ThreadExecutorObject(
-            klass, attr_name, self._fexecutor, parent=None, is_object=True
+            klass, attr_name, self._fexecutor, parent=None
         )
         sub_instance._instance = new_instance
         object.__setattr__(self, attr_name, sub_instance)
@@ -218,52 +222,43 @@ class _ThreadExecutorObject[T, **P](_ExecutorObject[T, P]):
         new_instance = await self._loop.run_in_executor(
             self._fexecutor, getattr, instance, attr_name
         )
-        klass = cast(type, new_instance.__class__)
-        sub_instance = _ThreadExecutorValue(
-            klass, attr_name, self._fexecutor, instance, is_object=False
-        )
+        klass = new_instance.__class__
+        sub_instance = _ThreadExecutorValue(klass, attr_name, self._fexecutor, instance)
         sub_instance._instance = new_instance  # noqa: SLF001
         object.__setattr__(self, attr_name, sub_instance)
 
-    async def _run[TT, **PP](
-        self, func: Callable[PP, TT], *args: PP.args, **kwargs: PP.kwargs
-    ) -> TT:
-        method = cast(types.MethodType, func)
+    async def _run(
+        self, method: types.MethodType, *args: object, **kwargs: object
+    ) -> object:
         instance = await self._get_instance()
-        method = types.MethodType(method.__func__, instance)
-        func_with_args = functools.partial(method, *args, **kwargs)
+        bound_method = types.MethodType(method.__func__, instance)
+        func_with_args = functools.partial(bound_method, *args, **kwargs)
         return await self._loop.run_in_executor(self._fexecutor, func_with_args)
 
 
-class _ThreadExecutorValue[T, **P](_ExecutorValue[T, P]):
+class _ThreadExecutorValue(_ExecutorValue):
     """Thread executor for running async tasks in an isolated context."""
 
     def __init__(
         self,
-        cls: Callable[P, T],
+        cls: Callable[..., object],
         name: str,
         fexecutor: concurrent.futures.Executor,
         parent: object,
-        *args: P.args,
-        **kwargs: P.kwargs,
     ) -> None:
-        cls2 = cast(type[T], cls)
-        super().__init__(cls2, name, fexecutor)
+        super().__init__(cls, name, fexecutor)
         self._parent = parent
-        self._args = args
-        self._kwargs = kwargs
-        self._instance: T | None = None
+        self._instance: object | None = None
 
-    async def _set_value(self, value: T) -> None:
+    async def _set_value(self, value: object) -> None:
         await self._loop.run_in_executor(
             self._fexecutor, setattr, self._parent, self._name, value
         )
 
-    async def _get_value(self) -> T:
-        ret_val = await self._loop.run_in_executor(
+    async def _get_value(self) -> object:
+        return await self._loop.run_in_executor(
             self._fexecutor, getattr, self._parent, self._name
         )
-        return cast(T, ret_val)
 
 
 def _create_thread[T, **P](
@@ -399,7 +394,8 @@ async def run[T, **P](method: Callable[P, T], *args: P.args, **kwargs: P.kwargs)
     instance = method.__self__
     if not isinstance(instance, _ExecutorObject):
         raise TypeError(f"Can only run an executor method. Got: {instance!r}")
-    return await instance._run(method, *args, **kwargs)
+    response = await instance._run(method, *args, **kwargs)
+    return cast(T, response)
 
 
 # Type checkers cannot enforce that 'value' could be assigned into 'attribute'.
